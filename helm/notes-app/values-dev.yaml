@@ -1,0 +1,13 @@
+app:
+  version: "dev-0.1"
+  logLevel: "INFO"
+
+replicas:
+  api: 2
+  frontend: 2
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70

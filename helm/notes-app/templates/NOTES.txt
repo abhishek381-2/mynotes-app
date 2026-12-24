@@ -1,0 +1,8 @@
+Notes app installed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+Check pods:
+  kubectl -n {{ .Release.Namespace }} get pods
+
+Try the API (use your kind host port, 8081 in your setup):
+  curl -H "Host: {{ .Values.ingress.host }}" http://localhost:8081/api/notes
+  helm lint helm/notes-app -f helm/notes-app/values-prod.yaml

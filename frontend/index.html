@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notes — 3-Tier Demo</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+           background:var(--bg); color:var(--text); padding:2rem; }
+    .wrap { max-width:760px; margin:0 auto; }
+    h1 { font-size:1.6rem; margin:0 0 .25rem; }
+    .sub { color:var(--muted); font-size:.85rem; margin-bottom:1.5rem; }
+    .card { background:var(--card); border-radius:12px; padding:1.25rem; margin-bottom:1rem; }
+    input, textarea, button { font: inherit; }
+    input, textarea { width:100%; padding:.6rem .75rem; margin-bottom:.6rem;
+      border-radius:8px; border:1px solid #334155; background:#0f172a; color:var(--text); }
+    textarea { resize:vertical; min-height:70px; }
+    button { background:var(--accent); color:#04283a; border:0; padding:.6rem 1.1rem;
+      border-radius:8px; font-weight:600; cursor:pointer; }
+    button:hover { filter:brightness(1.1); }
+    .note { border-top:1px solid #334155; padding:.75rem 0; display:flex;
+            justify-content:space-between; gap:1rem; }
+    .note:first-child { border-top:0; }
+    .note h3 { margin:0 0 .2rem; font-size:1rem; }
+    .note p  { margin:0; color:var(--muted); font-size:.9rem; white-space:pre-wrap; }
+    .del { background:transparent; color:#f87171; padding:.2rem .5rem; font-size:.8rem; }
+    .status { font-size:.75rem; color:var(--muted); margin-top:.75rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>📝 Notes</h1>
+    <div class="sub">3-tier demo · frontend → API → PostgreSQL</div>
+
+    <div class="card">
+      <input id="title" placeholder="Title" maxlength="200" />
+      <textarea id="body" placeholder="Write something…" maxlength="5000"></textarea>
+      <button onclick="addNote()">Add note</button>
+    </div>
+
+    <div class="card">
+      <div id="notes"><em style="color:#94a3b8">Loading…</em></div>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+<script>
+// The API lives under /api on the same origin. Ingress (or nginx in compose)
+// routes /api/* to the API service and everything else to this static site.
+const API = "";
+
+async function load() {
+  const el = document.getElementById("notes");
+  try {
+    const r = await fetch(`${API}/api/notes`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const notes = await r.json();
+    el.innerHTML = notes.length
+      ? notes.map(n => `
+          <div class="note">
+            <div><h3>${escapeHtml(n.title)}</h3><p>${escapeHtml(n.body || "")}</p></div>
+            <button class="del" onclick="delNote(${n.id})">delete</button>
+          </div>`).join("")
+      : '<em style="color:#94a3b8">No notes yet.</em>';
+    const info = await (await fetch(`${API}/api/info`)).json();
+    document.getElementById("status").textContent =
+      `served by pod ${info.pod} · version ${info.version}`;
+  } catch (e) {
+    el.innerHTML = `<span style="color:#f87171">Could not reach the API: ${e.message}</span>`;
+  }
+}
+
+async function addNote() {
+  const title = document.getElementById("title").value.trim();
+  const body  = document.getElementById("body").value.trim();
+  if (!title) return;
+  await fetch(`${API}/api/notes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, body }),
+  });
+  document.getElementById("title").value = "";
+  document.getElementById("body").value = "";
+  load();
+}
+
+async function delNote(id) {
+  await fetch(`${API}/api/notes/${id}`, { method: "DELETE" });
+  load();
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c =>
+    ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+
+load();
+</script>
+</body>
+</html>

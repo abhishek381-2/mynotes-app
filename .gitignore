@@ -1,0 +1,44 @@
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+crash.log
+
+# kubernetes / helm
+*.tgz
+chart.lock
+
+# secrets & env
+.env
+.env.*
+!.env.example
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/
+
+# build artifacts
+dist/
+build/
+screenshots/*.mp4
+
+
+# some extra 
+node_modules/
+.env
+*.log
+dist/
+build/
+.terraform/
+*.tfstate
+*.tfstate.backupterraform/tfplan2

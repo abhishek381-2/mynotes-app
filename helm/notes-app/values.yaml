@@ -1,0 +1,65 @@
+app:
+  version: "helm-v1"
+  logLevel: "INFO"
+
+image:
+  api:
+    repository: notes-api
+    tag: v1
+    pullPolicy: IfNotPresent
+  frontend:
+    repository: notes-web
+    tag: v1
+    pullPolicy: IfNotPresent
+  db:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+
+replicas:
+  api: 2
+  frontend: 2
+
+resources:
+  api:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  frontend:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+  db:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+postgres:
+  user: notes
+  password: notes
+  database: notes
+  storage: 1Gi
+
+ingress:
+  enabled: true
+  className: nginx
+  host: notes.localhost
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

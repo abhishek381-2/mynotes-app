@@ -1,0 +1,21 @@
+# EKS-only settings. Use with: -f values-prod.yaml -f values-eks.yaml
+
+image:
+  api:
+    repository: 107489387535.dkr.ecr.ap-south-1.amazonaws.com/notes-api
+    tag: v1
+    pullPolicy: IfNotPresent
+  frontend:
+    repository: 107489387535.dkr.ecr.ap-south-1.amazonaws.com/notes-web
+    tag: v1
+    pullPolicy: IfNotPresent
+
+ingress:
+  className: alb
+  host: ""
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    alb.ingress.kubernetes.io/success-codes: "200"
