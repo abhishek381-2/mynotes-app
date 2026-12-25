@@ -1,0 +1,127 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REGISTRY: 107489387535.dkr.ecr.ap-south-1.amazonaws.com
+
+jobs:
+  terraform:
+    name: Terraform fmt and validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.0
+      - name: Format check
+        run: terraform fmt -check -recursive
+      - name: Init
+        run: terraform init -backend=false
+      - name: Validate
+        run: terraform validate
+
+  build-scan-push:
+    name: Build, scan, push
+    runs-on: ubuntu-latest
+    needs: terraform
+    outputs:
+      sha: ${{ steps.tag.outputs.sha }}
+
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set image tag
+        id: tag
+        run: echo "sha=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+
+      - name: Build API image
+        run: docker build -t notes-api:${{ steps.tag.outputs.sha }} app/
+
+      - name: Build web image
+        run: docker build -t notes-web:${{ steps.tag.outputs.sha }} frontend/
+
+      - name: Scan API image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: notes-api:${{ steps.tag.outputs.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Scan web image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: notes-web:${{ steps.tag.outputs.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Tag and push API image
+        run: |
+          docker tag notes-api:${{ steps.tag.outputs.sha }} $ECR_REGISTRY/notes-api:${{ steps.tag.outputs.sha }}
+          docker push $ECR_REGISTRY/notes-api:${{ steps.tag.outputs.sha }}
+
+      - name: Tag and push web image
+        run: |
+          docker tag notes-web:${{ steps.tag.outputs.sha }} $ECR_REGISTRY/notes-web:${{ steps.tag.outputs.sha }}
+          docker push $ECR_REGISTRY/notes-web:${{ steps.tag.outputs.sha }}
+
+  deploy:
+    name: Deploy to EKS
+    runs-on: ubuntu-latest
+    needs: build-scan-push
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --name notes-cluster --region $AWS_REGION
+
+      - name: Helm upgrade
+        run: |
+          helm upgrade --install notes helm/notes-app -n notes --create-namespace \
+            -f helm/notes-app/values-prod.yaml \
+            -f helm/notes-app/values-eks.yaml \
+            --set image.api.tag=${{ needs.build-scan-push.outputs.sha }} \
+            --set image.frontend.tag=${{ needs.build-scan-push.outputs.sha }}
+
+      - name: Wait for rollout
+        run: kubectl rollout status deployment/api -n notes --timeout=180s
+
+      - name: Show new pod images
+        run: kubectl get pods -n notes -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.containers[0].image}{"\n"}{end}'
