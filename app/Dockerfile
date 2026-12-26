@@ -12,13 +12,14 @@ WORKDIR /build
 # Rebuilding after a code change then skips the slow pip install.
 COPY requirements.txt .
 RUN python -m venv /opt/venv && \
-    /opt/venv/bin/pip install --upgrade pip && \
+    /opt/venv/bin/pip install --upgrade pip setuptools && \
     /opt/venv/bin/pip install -r requirements.txt
 
 # =============================================================================
 # Stage 2 — runtime: small image, no compilers, no root
 # =============================================================================
 FROM python:3.12-slim AS runtime
+RUN /usr/local/bin/python -m pip install --no-cache-dir --upgrade "setuptools>=78.1.1"
 
 # Create an unprivileged user. Running as root inside a container is a real
 # security finding in any scan (and an interview talking point).
