@@ -11,10 +11,11 @@ WORKDIR /build
 # Only copy requirements first, so Docker can cache this layer.
 # Rebuilding after a code change then skips the slow pip install.
 COPY requirements.txt .
-RUN python -m venv /opt/venv && \
-    /opt/venv/bin/pip install --upgrade pip setuptools && \
-    /opt/venv/bin/pip install -r requirements.txt
 
+RUN python -m venv /opt/venv && \
+    /opt/venv/bin/pip install --upgrade pip && \
+    /opt/venv/bin/pip install -r requirements.txt && \
+    /opt/venv/bin/pip uninstall -y pip
 # =============================================================================
 # Stage 2 — runtime: small image, no compilers, no root
 # =============================================================================
